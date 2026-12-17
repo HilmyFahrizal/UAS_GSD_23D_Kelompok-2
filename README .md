@@ -1,66 +1,75 @@
 # Prediksi Klub Tujuan Transfer Pemain Sepak Bola Berbasis Temporal Heterogeneous GNN
 
-**Proyek UAS Mata Kuliah Graf Sains Data — S1 Sains Data, FMIPA, Universitas Negeri Surabaya**
+**Laporan Akhir Proyek UAS Mata Kuliah Graf Sains Data — S1 Sains Data, FMIPA, Universitas Negeri Surabaya**
 
-| Informasi             | Detail                                                                                             |
-| :-------------------- | :------------------------------------------------------------------------------------------------- |
-| **Kelas**             | 2023D                                                                                              |
-| **Kelompok**          | Kelompok 2                                                                                         |
-| **Ketua**             | Fadhil Muhamad (23031554090)                                                                       |
-| **Anggota 1**         | Kais Dhovi Alfatah (23031554167)                                                                   |
-| **Anggota 2**         | Andrian Simanjuntak (23031554146)                                                                  |
-| **Anggota 3**         | Muh. Hilmy Fahrizal (23031554125)                                                                  |
-| **Permasalahan Graf** | Temporal Link Prediction pada Graf Heterogen (`Player` – `Club`)                                   |
-| **Dataset**           | [Transfermarkt Player Scores — Kaggle](https://www.kaggle.com/datasets/davidcariboo/player-scores) |
-
----
-
-## 1. Evolusi Proyek: Dari Proposal Awal ke Tahap Kemajuan
-
-Berdasarkan masukan dosen pada paparan proposal, proyek ini mengalami penyempurnaan signifikan pada cakupan data, desain graf, dan _feature engineering_:
-
-| Aspek                       | Proposal Awal                                                  | Kemajuan Saat Ini (Revisi)                                                                                                                                                     |
-| :-------------------------- | :------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Cakupan Data**            | Open-world (1993–2026), 167.054 event, 17.490 klub             | **Closed-world** (klub di `clubs.csv`, Jul 2015–Jul 2026), **43.888 event**, **12.502 pemain**, **789 klub** (785 kandidat tujuan)                                             |
-| **Desain Busur (Relasi)**   | 2 jenis busur terpisah (`TRANSFERRED_FROM` & `TRANSFERRED_TO`) | **1 jenis busur utama (`TRANSFER`)** + busur balik (`rev_TRANSFER`) dengan **3 Edge Features**: `[is_from, is_to, recency]`                                                    |
-| **Fitur Simpul & Pasangan** | 7 fitur `Player`, 3 fitur turunan `Club`                       | **9 fitur `Player`** (5 kategorikal + 4 numerik _as-of_), **16 fitur numerik _as-of_ + 2 embedding `Club`**, dan **22 fitur event/pasangan** pada Decoder MLP                  |
-| **Pemecahan Tugas**         | 1 tugas tunggal (_binary BCE loss_)                            | **2 tugas terpadu**: (1) Ranking klub baru (_Listwise Loss_, _filtered ranking_) + (2) Deteksi kembali ke klub lama/akhir pinjaman (`A → B → A`) digabung secara probabilistik |
+| Informasi             | Detail                                                                                                                            |
+| :-------------------- | :-------------------------------------------------------------------------------------------------------------------------------- |
+| **Kelas**             | 2023D                                                                                                                             |
+| **Kelompok**          | Kelompok 2                                                                                                                        |
+| **Ketua**             | Fadhil Muhamad (23031554090)                                                                                                      |
+| **Anggota 1**         | Kais Dhovi Alfatah (23031554167)                                                                                                  |
+| **Anggota 2**         | Andrian Simanjuntak (23031554146)                                                                                                 |
+| **Anggota 3**         | Muh. Hilmy Fahrizal (23031554125)                                                                                                 |
+| **Permasalahan Graf** | Temporal Link Prediction pada Graf Heterogen Bipartit (`Player` ↔ `Club`)                                                         |
+| **Dataset**           | [Transfermarkt Player Scores — Kaggle](https://www.kaggle.com/datasets/davidcariboo/player-scores)                                |
+| **Repositori**        | [github.com/HilmyFahrizal/UAS_GSD_23D_Kelompok-2](https://github.com/HilmyFahrizal/UAS_GSD_23D_Kelompok-2)                        |
 
 ---
 
-## 2. Spesifikasi Graf & Arsitektur Model
+## 1. Evolusi Proyek: Proposal → Tahap Kemajuan → Laporan Akhir
 
-- **Simpul (13.291 total):** `Player` (12.502 simpul) dan `Club` (789 simpul; 785 kandidat tujuan).
-- **Busur:** 1 tipe relasi utama `TRANSFER` (87.776 busur berarah) + `rev_TRANSFER` (87.776 busur balik untuk _message passing_), masing-masing membawa 3 _edge features_ `[is_from, is_to, recency]`.
-- **Sparsity:** Matriks `Player × Club` memiliki _sparsity_ **99,5712%**; matriks aliran `Club → Club` **95,5817%**.
-- **Pembaruan Temporal:** Pembagian kronologis **70% Train / 15% Validation / 15% Test** dengan _snapshot_ graf diperbarui tiap **3 bulan** (seluruh fitur dihitung _as-of_ sebelum waktu prediksi tanpa _temporal leakage_).
-- **Model Utama (Tugas 1 — Klub Baru):** **Ensemble Edge-Featured Heterogeneous GraphSAGE 2-Lapis** (hidden 64, mean aggregation + proyeksi _edge features_, LayerNorm, ReLU, Dropout 0,3, _residual connection_, 3 seed: `42, 7, 2024`) + **Decoder MLP** (214-d → 64-d → 1), dibandingkan terhadap **MLP Tanpa Graf** dengan fitur identik.
-- **Model Pendamping (Tugas 2 — Kembali `A → B → A`):** **HistGradientBoostingClassifier** berbasis fitur riwayat karir pemain, digabungkan secara probabilistik dengan skor _softmax_ Ensemble GNN.
+Proyek ini dikembangkan secara iteratif melalui tiga tahapan utama berdasarkan evaluasi dan masukan dosen pengampu:
+
+| Aspek                    | Tahap 1: Proposal Awal                               | Tahap 2: Kemajuan (Progress)                                                                                 | Tahap 3: Laporan Akhir (Final)                                                                                                                                      |
+| :----------------------- | :--------------------------------------------------- | :----------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Cakupan Data**         | Open-world (1993–2026), 167.054 event, 17.490 klub   | **Closed-world** (klub di `clubs.csv`, Jul 2015–Jul 2026), **43.888 event**, **12.502 pemain**, **789 klub** | Tetap pada cakupan **Closed-world** tervalidasi (`785` kandidat klub tujuan yang dikenal pada data latih)                                                           |
+| **Ontologi & Relasi**    | 2 tipe busur (`TRANSFERRED_FROM` & `TRANSFERRED_TO`) | Disederhanakan menjadi **1 tipe busur (`TRANSFER`)** + `rev_TRANSFER` dengan 3 _edge features_               | Ditegaskan sebagai **graf bipartit murni (`Player ↔ Club`)** tanpa busur `Club–Club`, disertai ilustrasi instans nyata (_Tammy Abraham: Chelsea → AS Roma_)         |
+| **Arsitektur Encoder**   | HeteroGNN dasar dengan fitur minim                   | **Edge-Featured Hetero GraphSAGE 2-Lapis** (hidden 64, 3 seed) + **Decoder MLP** (214-d)                     | Penyelarasan formal mekanisme _message passing_ **2-hop (`Club → Player → Club`)** lewat simpul perantara `Player`, serta perbandingan ablasi vs **MLP Tanpa Graf** |
+| **Perumusan Tugas**      | 1 tugas tunggal (_binary BCE loss_)                  | Pemecahan menjadi **2 tugas**: Ranking Klub Baru (_Listwise Loss_) + Deteksi Kembali (`A → B → A`)           | Integrasi probabilistik penuh antara **Ensemble GraphSAGE (3 seed)** dan **HistGradientBoosting** + analisis dua tingkat (satu liga vs lintas liga)                 |
+| **Evaluasi & Pelaporan** | Rancangan metrik awal                                | Evaluasi _filtered ranking_ pada data test                                                                   | Pencatatan _training & validation loss_ per epoch, visualisasi subgraf prediksi vs aktual, serta penyusunan Laporan Akhir                                           |
 
 ---
 
-## 3. Ringkasan Hasil Evaluasi (Data Test)
+## 2. Spesifikasi Graf & Arsitektur Model Final
 
-### Tugas 1: Prediksi Klub Baru (4.670 Event Test — Full Filtered Ranking atas 785 Klub)
+- **Ontologi Bipartit:** $G = (V_P \cup V_C, E)$ dengan **13.291 simpul total** (`12.502 Player` dan `789 Club`; `785` kandidat klub tujuan pada data latih). Tidak terdapat busur langsung `Club–Club` maupun `Player–Player` dalam ontologi maupun encoder.
+- **Busur Berfitur:** 1 tipe relasi utama `TRANSFER` (87.776 busur berarah) beserta busur balik `rev_TRANSFER` (87.776 busur) dengan **3 _Edge Features_**: `[is_from, is_to, recency]`, di mana $\text{recency} = \exp(-\Delta t / 365{,}25)$.
+- **Fitur Simpul, Pasangan, & Classifier (_As-Of_ Tanpa _Temporal Leakage_):**
+  - `Player` (9 fitur): 5 fitur kategorikal (`position`, `sub_position`, `country_of_citizenship`, `country_of_birth`, `foot`) + 4 fitur numerik _as-of_ (`height_in_cm`, umur _as-of_, log nilai pasar _as-of_, penanda nilai tersedia).
+  - `Club`: 2 _embedding_ (`club_id` 16-d dengan ID-dropout 0,3; `domestic_competition_id` 32 liga, 64-d) + 16 fitur numerik _as-of_ (aktivitas transfer, komposisi skuad, belanja bersih 3 tahun, kapasitas stadion).
+  - `Decoder MLP` (Tugas 1): Menggabungkan representasi akhir `[h_Player ; h_Klub_Asal ; h_Kandidat ; 22 fitur pasangan]` (`214-d → 64-d → 1`), dilatih dengan _Listwise Softmax Cross-Entropy Loss_ (1 positif + 80 negatif acak).
+  - `HistGradientBoostingClassifier` (Tugas 2): Dilatih pada **10 fitur riwayat karier** (8 fitur dasar: `dwell_days`, `month`, `prev_month`, `prev_fee_log`, `prev_fee_zero`, `n_prev`, `age_event`, `lv` + 2 fitur indikator turunan: `has_prev`, `same_summer`).
+- **Pembagian Temporal:** Kronologis berdasarkan kuantil indeks **70% Train (`30.521` event, 15 stage) / 15% Validation (`6.378` event, 4 stage) / 15% Test (`6.989` event total; `6.923` event evaluasi dalam 785 kandidat, 5 stage)** dengan pembaruan _snapshot_ graf setiap **3 bulan**.
 
-| Model                                       |    MRR     |   Hits@1   |   Hits@5   |  Hits@10   |
-| :------------------------------------------ | :--------: | :--------: | :--------: | :--------: |
-| MLP Fitur Lengkap (Tanpa Graf)              |   0,1490   |   0,0561   |   0,2154   |   0,3657   |
-| Edge-Hetero GraphSAGE (Rata-rata 3 Seed)    |   0,1475   |   0,0545   |   0,2153   |   0,3708   |
-| **Ensemble Edge-Hetero GraphSAGE (3 Seed)** | **0,1498** | **0,0557** | **0,2208** | **0,3730** |
+---
 
-- **Analisis Dua Tingkat (Ensemble GNN):** Akurasi Liga Benar Top-1 = **51,1%** | Segmen Satu Liga: MRR **0,2564** (Hits@10 **66,9%**) | Segmen Lintas Liga: MRR **0,0444** (Hits@10 **8,1%**).
+## 3. Ringkasan Hasil Eksperimen (Data Test)
+
+### Tugas 1: Prediksi Klub Baru (6.923 Event Test — Filtered Ranking atas 785 Klub)
+
+| Model                                        |    MRR     |   Hits@1   |   Hits@5   |  Hits@10   |
+| :------------------------------------------- | :--------: | :--------: | :--------: | :--------: |
+| Acuan Acak (_Random Baseline_, 785 kandidat) |   0,0085   |   0,0013   |   0,0064   |   0,0127   |
+| MLP Fitur Lengkap (Tanpa Graf, seed 42)\*    |   0,1481   |   0,0552   |   0,2191   |   0,3679   |
+| Edge-Hetero GraphSAGE (Rata-rata 3 Seed)     |   0,1481   |   0,0567   |   0,2143   |   0,3650   |
+| **Ensemble Edge-Hetero GraphSAGE (3 Seed)**  | **0,1515** | **0,0585** | **0,2201** | **0,3668** |
+
+> \*_Catatan Pembanding Non-Graf:_ Saat `use_gnn=False`, lapisan agregasi `HeteroEdgeLayer` beserta 3 _edge features_ dilewati sehingga model pembanding menggunakan fitur simpul dan 22 fitur pasangan yang identik tanpa agregasi busur graf.
+
+- **Analisis Dua Tingkat (Ensemble GraphSAGE):** Akurasi Liga Benar Top-1 = **51,20%** | Segmen Satu Liga: MRR **0,2608** | Segmen Lintas Liga: MRR **0,0436** (Hits@10 **8,0%**).
 
 ### Tugas 2 & Evaluasi Gabungan (Seluruh 6.923 Event Test)
 
-- **Classifier Kembali `A → B → A` (`HistGradientBoosting`):** ROC-AUC **0,9652** | AP **0,9471** | Brier Score **0,0555**.
+- **Classifier Kembali ke Klub Lama `A → B → A` (`HistGradientBoosting` — 10 Fitur):** ROC-AUC **0,9652** | Average Precision **0,9471** | Brier Score **0,0555**.
 
-| Segmen Test               | Jumlah Event |    MRR     |   Hits@1   |   Hits@5   |  Hits@10   |
-| :------------------------ | :----------: | :--------: | :--------: | :--------: | :--------: |
-| **Semua Event Test**      |  **6.923**   | **0,3919** | **0,3236** | **0,4404** | **0,5479** |
-| Klub Baru                 |    4.670     |   0,1278   |   0,0325   |   0,1931   |   0,3478   |
-| Kembali `A → B → A`       |    2.119     |   0,9959   |   0,9934   |   0,9991   |   0,9995   |
-| Kembali Klub Lama Lainnya |     154      |   0,1681   |   0,0195   |   0,3247   |   0,4610   |
+| Segmen Data Test (Evaluasi Gabungan) | Jumlah Event\* |    MRR     |   Hits@1   |   Hits@5   |  Hits@10   |
+| :----------------------------------- | :------------: | :--------: | :--------: | :--------: | :--------: |
+| **Semua Event Test (Gabungan)**      |   **6.923**    | **0,3933** | **0,3256** | **0,4427** | **0,5464** |
+| Klub Baru (Filtered Ranking)         |     4.650      |   0,1297   |   0,0353   |   0,1972   |   0,3454   |
+| Kembali `A → B → A` (Akhir Pinjaman) |     2.119      |   0,9955   |   0,9924   |   0,9986   |   0,9995   |
+| Kembali Klub Lama Lainnya            |      154       |   0,1794   |   0,0390   |   0,3117   |   0,4675   |
+
+> \*_Catatan Jumlah Event:_ Dari `6.989` event test total, sebanyak `6.923` event memiliki klub tujuan dalam daftar `785` kandidat klub latih (`4.650` transfer klub baru sejati + `2.119` pola kembali berurutan `A → B → A` + `154` kembali ke klub lama lainnya = `6.923`). Pada evaluasi berjenjang (`comb_table`), baris *Klub Baru* berjumlah `4.670` karena turut menyertakan `20` event dengan riwayat klub lama di luar daftar kandidat valid ($c_{\text{prev}} \notin 785$ kandidat) yang otomatis dialihkan ke *filtered ranking* GNN (`4.650 + 20 = 4.670`).
 
 ---
 
@@ -68,24 +77,22 @@ Berdasarkan masukan dosen pada paparan proposal, proyek ini mengalami penyempurn
 
 ```text
 UAS_GSD_23D_Kelompok-2/
-├── Proposal_Graf_Sains_Data_Temporal_Link_Prediction_Transfermarkt.ipynb     # Notebook proposal
-├── Progress_GrafSada_Kelompok-2_Final.ipynb                                  # Notebook progress
-├── README.md                                                                 # Dokumentasi proyek
-├── requirements.txt                                                          # Library yang digunakan
-└── outputs/                                                                  # Visualisasi mentah hasil eksekusi (PNG)
-    ├── ontologi_graf_single_relation.png                                     # Diagram ontologi 1 busur berfitur
-    ├── ena_distribusi_derajat.png                                            # Distribusi derajat Player & Club
-    ├── ena_top10_pagerank.png                                                # Top-10 klub berdasarkan PageRank
-    ├── ena_pola_temporal.png                                                 # Tren tahunan & bulanan transfer
-    ├── visualisasi_subgraf_nyata.png                                         # Subgraf bipartit aktual 5 klub sentral
-    ├── visualisasi_riwayat_kronologis.png                                    # Alur transfer kronologis 4 pemain aktif
-    └── kurva_latih_validasi_terpilih.png                                     # Kurva Loss & Validation MRR
+├── Proposal_Graf_Sains_Data_Temporal_Link_Prediction_Transfermarkt.ipynb  # Notebook tahap proposal
+├── Progress_GrafSada_Kelompok-2.ipynb                                     # Notebook tahap progress
+├── Laporan_GrafSada_Kelompok-2.ipynb                                      # Notebook final (ENA, training, & evaluasi)
+├── README.md                                                              # Dokumentasi lengkap perjalanan proyek
+├── requirements.txt                                                       # Daftar pustaka Python
+└── outputs/                                                               # Visualisasi hasil eksekusi (PNG)
+    ├── ontologi_graf_single_relation.png                                  # Skema ontologi bipartit 1 busur berfitur
+    ├── ilustrasi_transfer_tammy_abraham.png                               # Ilustrasi instans nyata (Chelsea -> AS Roma)
+    ├── arsitektur_model_final.png                                         # Arsitektur menyeluruh pipeline model final
+    ├── arsitektur_encoder_bipartit.png                                    # Encoder 2-lapis selaras ontologi bipartit
+    ├── ena_distribusi_derajat.png                                         # Distribusi derajat Player & Club
+    ├── ena_top10_pagerank.png                                             # Top-10 klub berdasarkan Weighted PageRank
+    ├── ena_pola_temporal.png                                            # Tren tahunan & bulanan transfer
+    ├── visualisasi_subgraf_nyata.png                                      # Subgraf bipartit aktual 5 klub sentral
+    ├── visualisasi_riwayat_kronologis.png                                 # Alur transfer kronologis 4 pemain aktif
+    ├── kurva_loss_train_val.png                                           # Kurva training & validation loss per epoch + Val MRR
+    ├── hasil_link_prediction_test.png                                     # Kurva Hits@K dan metrik per segmen (data test)
+    └── graf_prediksi_vs_aktual_test.png                                   # Subgraf bipartit: busur aktual vs Top-3 prediksi
 ```
-
----
-
-## 5. Cara Menjalankan Notebook
-
-1. Buka `Progress_GrafSada_Kelompok-2_Final.ipynb` di **Google Colab** (disarankan menggunakan runtime **GPU T4** agar pelatihan selesai dalam ±10–15 menit).
-2. Jalankan seluruh sel (_Run All_). Dataset akan diunduh otomatis melalui `kagglehub` tanpa memerlukan berkas lokal.
-3. Visualisasi akan tampil langsung di dalam notebook dan (jika `SAVE_PLOTS = True`) tersimpan otomatis sebagai berkas PNG bersih di folder `outputs/`.
